@@ -79,3 +79,43 @@ class PaymentAllocation(models.Model):
 
     def __str__(self):
         return f"{self.payment.mpesa_receipt_number} -> {self.invoice_id}: KES {self.amount}"
+
+
+class StkPushRequest(models.Model):
+    """An accepted STK Push. Daraja's callback has no account reference, so it is kept here."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    checkout_request_id = models.CharField(max_length=100, unique=True)
+    merchant_request_id = models.CharField(max_length=100, blank=True)
+    resident = models.ForeignKey('residents.ResidentProfile', on_delete=models.PROTECT,
+                                 related_name='stk_requests')
+    account_reference = models.CharField(max_length=50)
+    phone_number = models.CharField(max_length=15)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    result_code = models.IntegerField(null=True, blank=True)  # null until the callback arrives
+    result_desc = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"STK {self.checkout_request_id} - KES {self.amount}"
+
+
+class MpesaCallback(models.Model):
+    """Every authenticated Daraja callback, stored before it is processed."""
+    class Kind(models.TextChoices):
+        C2B = 'C2B', 'C2B confirmation'
+        STK = 'STK', 'STK Push result'
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=3, choices=Kind.choices)
+    raw_callback_data = models.JSONField()
+    error = models.TextField(blank=True, help_text="Why processing failed; empty if it did not.")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.kind} callback {self.created_at:%Y-%m-%d %H:%M}"

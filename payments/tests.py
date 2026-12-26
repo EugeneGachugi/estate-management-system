@@ -377,3 +377,272 @@ class MatchAndGenerateApiTests(TestCase):
         c.force_authenticate(self.resident_user)
         self.assertEqual(c.post('/api/invoices/generate/', {'billing_month': '2026-12-01'},
                                 format='json').status_code, 403)
+
+
+# --- Phase 4: Daraja, webhooks and scheduled invoicing ---
+import base64  # noqa: E402
+from io import StringIO  # noqa: E402
+from unittest.mock import MagicMock, patch  # noqa: E402
+
+import requests  # noqa: E402
+from django.core.management import CommandError, call_command  # noqa: E402
+from django.test import override_settings  # noqa: E402
+
+from payments.models import MpesaCallback, StkPushRequest  # noqa: E402
+from payments.mpesa import DarajaClient, DarajaError, DarajaNotConfigured  # noqa: E402
+
+DARAJA = dict(
+    MPESA_CONSUMER_KEY='key', MPESA_CONSUMER_SECRET='secret', MPESA_SHORTCODE='174379',
+    MPESA_PASSKEY='passkey', MPESA_CALLBACK_URL='https://example.test/api/callbacks/stk/',
+    MPESA_CALLBACK_TOKEN='s3cret-token', MPESA_BASE_URL='https://sandbox.safaricom.co.ke',
+)
+ACCEPTED = {'MerchantRequestID': 'm-1', 'CheckoutRequestID': 'ws_CO_1', 'ResponseCode': '0',
+            'ResponseDescription': 'Success', 'CustomerMessage': 'Success. Request accepted'}
+
+
+def daraja_response(data, ok=True, status=200):
+    return MagicMock(ok=ok, status_code=status, json=MagicMock(return_value=data))
+
+
+@override_settings(**DARAJA)
+@patch('payments.mpesa.requests.post')
+@patch('payments.mpesa.requests.get')
+class DarajaClientTests(TestCase):
+    def test_stk_push_request(self, get, post):
+        get.return_value = daraja_response({'access_token': 'tok'})
+        post.return_value = daraja_response(ACCEPTED)
+        self.assertEqual(DarajaClient().stk_push('254712345678', 100, 'NKN-AAC-A01-LONG'), ACCEPTED)
+        self.assertEqual(get.call_args.kwargs['auth'], ('key', 'secret'))
+        self.assertEqual(post.call_args.args[0],
+                         'https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest')
+        self.assertEqual(post.call_args.kwargs['headers'], {'Authorization': 'Bearer tok'})
+        body = post.call_args.kwargs['json']
+        self.assertEqual(base64.b64decode(body['Password']).decode(),
+                         f"174379passkey{body['Timestamp']}")
+        self.assertEqual(body['CallBackURL'],
+                         'https://example.test/api/callbacks/stk/s3cret-token/')
+        self.assertEqual(body['AccountReference'], 'NKN-AAC-A01-')
+        self.assertEqual((body['Amount'], body['PhoneNumber']), (100, '254712345678'))
+
+    def test_token_rejected(self, get, post):
+        get.return_value = daraja_response({'errorMessage': 'Bad credentials'}, ok=False, status=400)
+        with self.assertRaisesMessage(DarajaError, 'Bad credentials'):
+            DarajaClient().stk_push('254712345678', 100, 'REF1')
+        post.assert_not_called()
+
+    def test_network_error(self, get, post):
+        get.side_effect = requests.Timeout('slow')
+        with self.assertRaises(DarajaError):
+            DarajaClient().get_access_token()
+
+    def test_non_zero_response_code(self, get, post):
+        get.return_value = daraja_response({'access_token': 'tok'})
+        post.return_value = daraja_response({'ResponseCode': '1', 'ResponseDescription': 'Nope'})
+        with self.assertRaisesMessage(DarajaError, 'Nope'):
+            DarajaClient().stk_push('254712345678', 100, 'REF1')
+
+    @override_settings(MPESA_CONSUMER_KEY='')
+    def test_not_configured(self, get, post):
+        with self.assertRaisesMessage(DarajaNotConfigured, 'MPESA_CONSUMER_KEY'):
+            DarajaClient()
+
+
+@override_settings(**DARAJA)
+class StkPushViewTests(TestCase):
+    url = '/api/payments/stk-push/'
+
+    def setUp(self):
+        self.unit = make_unit()
+        self.user = User.objects.create_user("r@x.com", "r", "pw12345!!")
+        self.res = make_resident(self.unit)
+        self.res.user = self.user
+        self.res.save()
+
+    def post(self, user=None, **body):
+        client = APIClient()
+        if user:
+            client.force_authenticate(user)
+        return client.post(self.url, {'amount': 500, 'phone': '0712 345 678', **body}, format='json')
+
+    @patch('payments.views.DarajaClient')
+    def test_success(self, client_class):
+        client_class.return_value.stk_push.return_value = ACCEPTED
+        r = self.post(self.user)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data['checkout_request_id'], 'ws_CO_1')
+        client_class.return_value.stk_push.assert_called_once_with('254712345678', 500, 'REF1')
+        push = StkPushRequest.objects.get()
+        self.assertEqual((push.resident, push.account_reference), (self.res, 'REF1'))
+
+    @patch('payments.views.DarajaClient')
+    def test_daraja_error(self, client_class):
+        client_class.return_value.stk_push.side_effect = DarajaError('boom')
+        self.assertEqual(self.post(self.user).status_code, 502)
+        self.assertFalse(StkPushRequest.objects.exists())
+
+    @override_settings(MPESA_CONSUMER_KEY='')
+    def test_not_configured(self):
+        self.assertEqual(self.post(self.user).status_code, 503)
+
+    @patch('payments.views.DarajaClient')
+    def test_permissions(self, client_class):
+        self.assertEqual(self.post().status_code, 401)
+        manager = User.objects.create_user("m@x.com", "m", "pw12345!!",
+                                           role=User.Role.ESTATE_MANAGER)
+        self.assertEqual(self.post(manager).status_code, 403)
+        self.res.is_active = False
+        self.res.save()
+        self.assertEqual(self.post(User.objects.get(pk=self.user.pk)).status_code, 403)
+        client_class.assert_not_called()
+
+    @patch('payments.views.DarajaClient')
+    def test_validation(self, client_class):
+        for body in ({'amount': 0}, {'amount': '10.50'}, {'amount': 250001}, {'phone': '12345'}):
+            self.assertEqual(self.post(self.user, **body).status_code, 400, body)
+        self.res.current_unit = None
+        self.res.save()
+        self.assertEqual(self.post(User.objects.get(pk=self.user.pk)).status_code, 400)
+        client_class.assert_not_called()
+
+
+@override_settings(**DARAJA)
+class CallbackWebhookTests(TestCase):
+    c2b = '/api/callbacks/c2b/s3cret-token/'
+    stk = '/api/callbacks/stk/s3cret-token/'
+    ack = {'ResultCode': 0, 'ResultDesc': 'Accepted'}
+
+    def setUp(self):
+        self.unit = make_unit()
+        self.res = make_resident(self.unit)
+        self.invoice = BillingService.generate_monthly_invoice(self.res, date(2026, 3, 1))
+        StkPushRequest.objects.create(checkout_request_id='ws_CO_1', resident=self.res,
+                                      account_reference='REF1', phone_number='254712345678',
+                                      amount=Decimal('400'))
+
+    def send(self, url, payload):
+        r = APIClient().post(url, payload, format='json')
+        self.assertEqual((r.status_code, r.json()), (200, self.ack))
+
+    def c2b_payload(self, **kw):
+        return {'TransactionType': 'Pay Bill', 'TransID': 'RKTQDM7W6S',
+                'TransTime': '20260305063845', 'TransAmount': '400.00',
+                'BusinessShortCode': '174379', 'BillRefNumber': 'REF1',
+                'MSISDN': '254712345678', 'FirstName': 'Jane', **kw}
+
+    def stk_payload(self, code=0, checkout='ws_CO_1'):
+        callback = {'MerchantRequestID': 'm-1', 'CheckoutRequestID': checkout,
+                    'ResultCode': code, 'ResultDesc': 'done'}
+        if code == 0:
+            callback['CallbackMetadata'] = {'Item': [
+                {'Name': 'Amount', 'Value': 400.0},
+                {'Name': 'MpesaReceiptNumber', 'Value': 'NLJ7RT61SV'},
+                {'Name': 'Balance'},
+                {'Name': 'TransactionDate', 'Value': 20260305102115},
+                {'Name': 'PhoneNumber', 'Value': 254712345678}]}
+        return {'Body': {'stkCallback': callback}}
+
+    def assert_paid(self, amount):
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.amount_paid, Decimal(amount))
+
+    def test_c2b_success(self):
+        payload = self.c2b_payload(BillRefNumber=' ref1 ')
+        self.send(self.c2b, payload)
+        payment = Payment.objects.get()
+        self.assertEqual((payment.resident, payment.raw_callback_data), (self.res, payload))
+        self.assert_paid('400.00')
+
+    def test_stk_success(self):
+        payload = self.stk_payload()
+        self.send(self.stk, payload)
+        payment = Payment.objects.get()
+        self.assertEqual((payment.mpesa_receipt_number, payment.phone_number),
+                         ('NLJ7RT61SV', '254712345678'))
+        self.assertEqual(payment.raw_callback_data, payload)
+        self.assertEqual(StkPushRequest.objects.get().result_code, 0)
+        self.assert_paid('400.00')
+
+    def test_failed_stk(self):
+        payload = self.stk_payload(code=1032)
+        self.send(self.stk, payload)
+        self.assertFalse(Payment.objects.exists())
+        self.assertEqual(StkPushRequest.objects.get().result_code, 1032)
+        log = MpesaCallback.objects.get()
+        self.assertEqual((log.raw_callback_data, log.error), (payload, ''))
+
+    def test_duplicate_receipt_applied_once(self):
+        self.send(self.c2b, self.c2b_payload())
+        self.send(self.c2b, self.c2b_payload())
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(MpesaCallback.objects.count(), 2)
+        self.assert_paid('400.00')
+
+    def test_same_receipt_via_stk_and_c2b_applied_once(self):
+        self.send(self.stk, self.stk_payload())
+        self.send(self.c2b, self.c2b_payload(TransID='NLJ7RT61SV'))
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assert_paid('400.00')
+
+    def test_invalid_token(self):
+        for url in ('/api/callbacks/c2b/wrong/', '/api/callbacks/stk/wrong/',
+                    '/api/callbacks/c2b/%C3%A9/'):
+            self.assertEqual(APIClient().post(url, self.c2b_payload(), format='json').status_code, 403)
+        with override_settings(MPESA_CALLBACK_TOKEN=''):
+            self.assertEqual(APIClient().post(self.c2b, {}, format='json').status_code, 403)
+        self.assertFalse(Payment.objects.exists())
+        self.assertFalse(MpesaCallback.objects.exists())
+
+    def test_unknown_account(self):
+        self.send(self.c2b, self.c2b_payload(BillRefNumber='NOPE', MSISDN='a' * 64))
+        payment = Payment.objects.get()
+        self.assertEqual((payment.resident, payment.is_reconciled), (None, False))
+        self.assertEqual(payment.raw_callback_data['MSISDN'], 'a' * 64)
+        self.assert_paid('0.00')
+
+    def test_unknown_checkout_id_is_stored_unmatched(self):
+        self.send(self.stk, self.stk_payload(checkout='other'))
+        self.assertIsNone(Payment.objects.get().resident)
+
+    def test_malformed_payloads_are_kept_and_acknowledged(self):
+        with self.assertLogs('payments.views', 'ERROR'):
+            self.send(self.c2b, self.c2b_payload(TransAmount='abc'))
+            self.send(self.stk, {'unexpected': True})
+            r = APIClient().post(self.c2b, 'not json', content_type='application/json')
+        self.assertEqual(r.json(), self.ack)
+        self.assertEqual(MpesaCallback.objects.exclude(error='').count(), 3)
+        self.assertFalse(Payment.objects.exists())
+
+
+class GenerateMonthlyInvoicesCommandTests(TestCase):
+    def setUp(self):
+        self.res = make_resident(make_unit(charge="1000.00"))
+        make_resident(None, phone="254700000002", name="No Unit")
+
+    def run_command(self, *args):
+        out = StringIO()
+        call_command('generate_monthly_invoices', *args, stdout=out)
+        return out.getvalue()
+
+    def test_creates_once_and_skips_unassigned(self):
+        self.assertIn('Created 1', self.run_command('--month', '2026-03'))
+        self.assertIn('Created 0', self.run_command('--month', '2026-03'))
+        self.assertEqual(Invoice.objects.get().resident, self.res)
+
+    def test_carries_balance_and_marks_overdue(self):
+        self.run_command('--month', '2026-03')
+        self.run_command('--month', '2026-04')
+        april, march = Invoice.objects.all()
+        self.assertEqual(april.previous_balance, Decimal("1000.00"))
+        self.assertEqual(march.status, Invoice.Status.OVERDUE)
+
+    def test_dry_run_saves_nothing(self):
+        output = self.run_command('--month', '2026-03', '--dry-run')
+        self.assertIn('Would create 1', output)
+        self.assertFalse(Invoice.objects.exists())
+
+    def test_default_month_and_invalid_month(self):
+        self.run_command()
+        self.assertEqual(Invoice.objects.get().billing_month.day, 1)
+        for bad in ('2026-13', 'March', '2026-03-01'):
+            with self.assertRaises(CommandError):
+                self.run_command('--month', bad)

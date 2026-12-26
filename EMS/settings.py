@@ -156,3 +156,12 @@ SIMPLE_JWT = {
 # The frontend dev server (vite) always runs on port 8080.
 _DEFAULT_CORS = 'http://localhost:8080,http://127.0.0.1:8080' if DEBUG else ''
 CORS_ALLOWED_ORIGINS = [o.strip() for o in os.getenv('CORS_ALLOWED_ORIGINS', _DEFAULT_CORS).split(',') if o.strip()]
+
+# M-Pesa Daraja. All optional: without them STK Push returns 503 and callbacks return 403.
+MPESA_CONSUMER_KEY = os.getenv('MPESA_CONSUMER_KEY', '')
+MPESA_CONSUMER_SECRET = os.getenv('MPESA_CONSUMER_SECRET', '')
+MPESA_SHORTCODE = os.getenv('MPESA_SHORTCODE', '')
+MPESA_PASSKEY = os.getenv('MPESA_PASSKEY', '')
+MPESA_CALLBACK_URL = os.getenv('MPESA_CALLBACK_URL', '')
+MPESA_CALLBACK_TOKEN = os.getenv('MPESA_CALLBACK_TOKEN', '')
+MPESA_BASE_URL = os.getenv('MPESA_BASE_URL') or 'https://sandbox.safaricom.co.ke'

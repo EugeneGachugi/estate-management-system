@@ -73,6 +73,24 @@ class BillingService:
         return Invoice.objects.filter(pk__in=ids).update(status=Invoice.Status.OVERDUE)
 
     @staticmethod
+    def generate_invoices_for_month(month: date):
+        """Bill every active resident with a unit, then flag overdue invoices.
+
+        Safe to repeat. Returns (created, skipped, marked_overdue).
+        """
+        created, skipped = [], 0
+        residents = (ResidentProfile.objects
+                     .filter(is_active=True, current_unit__isnull=False)
+                     .select_related('current_unit'))
+        for resident in residents:
+            invoice = BillingService.generate_monthly_invoice(resident, month.replace(day=1))
+            if invoice is None:
+                skipped += 1
+            else:
+                created.append(invoice)
+        return created, skipped, BillingService.mark_overdue(timezone.now().date())
+
+    @staticmethod
     def _unmatched_payment(amount, mpesa_code, phone, raw_data):
         return Payment.objects.create(
             amount=amount,
@@ -154,7 +172,13 @@ class BillingService:
 
         try:
             with transaction.atomic():
-                house_unit = HouseUnit.objects.filter(mpesa_account_reference=account_reference).first()
+                # Customers type the reference by hand: trim, and ignore case if unambiguous.
+                reference = account_reference.strip()
+                house_unit = HouseUnit.objects.filter(mpesa_account_reference=reference).first()
+                if house_unit is None:
+                    matches = list(HouseUnit.objects.filter(
+                        mpesa_account_reference__iexact=reference)[:2])
+                    house_unit = matches[0] if len(matches) == 1 else None
                 resident = (house_unit.residents.filter(is_active=True).first()
                             if house_unit else None)
                 if not resident:
