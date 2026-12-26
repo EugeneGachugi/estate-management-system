@@ -1,3 +1,5 @@
 from django.contrib import admin
 
-# Register your models here.
+from .models import Zone, Estate, Block, HouseUnit
+
+admin.site.register([Zone, Estate, Block, HouseUnit])
