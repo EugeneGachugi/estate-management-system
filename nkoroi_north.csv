@@ -1,0 +1,42 @@
+zone,estate,block,house_number,service_charge,mpesa_account_reference,resident_name,phone_number,email
+Nkoroi North,Addis Ababa Close,A,A01,4500.00,NKN-AAC-A01,Brian Kamau,0712345601,brian.kamau@example.com
+Nkoroi North,Addis Ababa Close,A,A02,4500.00,NKN-AAC-A02,Faith Wanjiku,0712345602,faith.wanjiku@example.com
+Nkoroi North,Addis Ababa Close,A,A03,4500.00,NKN-AAC-A03,David Ochieng,0712345603,david.ochieng@example.com
+Nkoroi North,Addis Ababa Close,A,A04,4500.00,NKN-AAC-A04,Grace Muthoni,0712345604,grace.muthoni@example.com
+Nkoroi North,Addis Ababa Close,A,A05,4500.00,NKN-AAC-A05,Kevin Kiprop,0712345605,kevin.kiprop@example.com
+Nkoroi North,Addis Ababa Close,A,A06,4500.00,NKN-AAC-A06,Mercy Achieng,0712345606,mercy.achieng@example.com
+Nkoroi North,Addis Ababa Close,A,A07,4500.00,NKN-AAC-A07,,,
+Nkoroi North,Antananarivo Close,A,A01,4500.00,NKN-ANT-A01,Samuel Njoroge,0722345601,samuel.njoroge@example.com
+Nkoroi North,Antananarivo Close,A,A02,4500.00,NKN-ANT-A02,Lucy Njeri,0722345602,lucy.njeri@example.com
+Nkoroi North,Antananarivo Close,A,A03,4500.00,NKN-ANT-A03,Peter Mwangi,0722345603,peter.mwangi@example.com
+Nkoroi North,Antananarivo Close,A,A04,4500.00,NKN-ANT-A04,Caroline Atieno,0722345604,caroline.atieno@example.com
+Nkoroi North,Antananarivo Close,A,A05,4500.00,NKN-ANT-A05,Daniel Mutua,0722345605,daniel.mutua@example.com
+Nkoroi North,Antananarivo Close,A,A06,4500.00,NKN-ANT-A06,Esther Wambui,0722345606,esther.wambui@example.com
+Nkoroi North,Antananarivo Close,A,A07,4500.00,NKN-ANT-A07,George Otieno,0722345607,george.otieno@example.com
+Nkoroi North,Antananarivo Close,A,A08,4500.00,NKN-ANT-A08,,,
+Nkoroi North,Bujumbura Close,A,A01,5000.00,NKN-BUJ-A01,Hassan Ali,0733345601,hassan.ali@example.com
+Nkoroi North,Bujumbura Close,A,A02,5000.00,NKN-BUJ-A02,Joyce Chebet,0733345602,joyce.chebet@example.com
+Nkoroi North,Bujumbura Close,A,A03,5000.00,NKN-BUJ-A03,Victor Omwamba,0733345603,victor.omwamba@example.com
+Nkoroi North,Bujumbura Close,A,A04,5000.00,NKN-BUJ-A04,Sharon Nyambura,0733345604,sharon.nyambura@example.com
+Nkoroi North,Bujumbura Close,A,A05,5000.00,NKN-BUJ-A05,Dennis Karanja,0733345605,dennis.karanja@example.com
+Nkoroi North,Bujumbura Close,A,A06,5000.00,NKN-BUJ-A06,Beatrice Wangari,0733345606,beatrice.wangari@example.com
+Nkoroi North,Bujumbura Close,A,A07,5000.00,NKN-BUJ-A07,Eric Maina,0733345607,eric.maina@example.com
+Nkoroi North,Kigali Close,A,A01,4500.00,NKN-KGL-A01,Alice Wairimu,0711345601,alice.wairimu@example.com
+Nkoroi North,Kigali Close,A,A02,4500.00,NKN-KGL-A02,Johnstone Ouma,0711345602,johnstone.ouma@example.com
+Nkoroi North,Kigali Close,A,A03,4500.00,NKN-KGL-A03,Nancy Korir,0711345603,nancy.korir@example.com
+Nkoroi North,Kigali Close,A,A04,4500.00,NKN-KGL-A04,Josephine Ndungu,0711345604,josephine.ndungu@example.com
+Nkoroi North,Kigali Close,A,A05,4500.00,NKN-KGL-A05,Patrick Wafula,0711345605,patrick.wafula@example.com
+Nkoroi North,Kigali Close,A,A06,4500.00,NKN-KGL-A06,,,
+Nkoroi North,Kampala Close,A,A01,5000.00,NKN-KLA-A01,Paul Kariuki,0720345601,paul.kariuki@example.com
+Nkoroi North,Kampala Close,A,A02,5000.00,NKN-KLA-A02,Rose Mumbi,0720345602,rose.mumbi@example.com
+Nkoroi North,Kampala Close,A,A03,5000.00,NKN-KLA-A03,Stephen Onyango,0720345603,stephen.onyango@example.com
+Nkoroi North,Kampala Close,A,A04,5000.00,NKN-KLA-A04,Maryam Abdi,0720345604,maryam.abdi@example.com
+Nkoroi North,Kampala Close,A,A05,5000.00,NKN-KLA-A05,Collins Barasa,0720345605,collins.barasa@example.com
+Nkoroi North,Kampala Close,A,A06,5000.00,NKN-KLA-A06,Brenda Cherono,0720345606,brenda.cherono@example.com
+Nkoroi North,Kampala Close,A,A07,5000.00,NKN-KLA-A07,Anthony Kimani,0720345607,anthony.kimani@example.com
+Nkoroi North,Lusaka Close,A,A01,4500.00,NKN-LUN-A01,Catherine Gathoni,0740345601,catherine.gathoni@example.com
+Nkoroi North,Lusaka Close,A,A02,4500.00,NKN-LUN-A02,Felix Omondi,0740345602,felix.omondi@example.com
+Nkoroi North,Lusaka Close,A,A03,4500.00,NKN-LUN-A03,Irene Nyawira,0740345603,irene.nyawira@example.com
+Nkoroi North,Lusaka Close,A,A04,4500.00,NKN-LUN-A04,Timothy Rotich,0740345604,timothy.rotich@example.com
+Nkoroi North,Lusaka Close,A,A05,4500.00,NKN-LUN-A05,Lillian Moraa,0740345605,lillian.moraa@example.com
+Nkoroi North,Lusaka Close,A,A06,4500.00,NKN-LUN-A06,Martin Ndirangu,0740345606,martin.ndirangu@example.com
