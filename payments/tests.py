@@ -385,6 +385,7 @@ from io import StringIO  # noqa: E402
 from unittest.mock import MagicMock, patch  # noqa: E402
 
 import requests  # noqa: E402
+from django.core.cache import cache  # noqa: E402
 from django.core.management import CommandError, call_command  # noqa: E402
 from django.test import override_settings  # noqa: E402
 
@@ -452,6 +453,7 @@ class StkPushViewTests(TestCase):
     url = '/api/payments/stk-push/'
 
     def setUp(self):
+        cache.clear()  # throttle counts would otherwise leak between tests
         self.unit = make_unit()
         self.user = User.objects.create_user("r@x.com", "r", "pw12345!!")
         self.res = make_resident(self.unit)
@@ -496,11 +498,23 @@ class StkPushViewTests(TestCase):
         client_class.assert_not_called()
 
     @patch('payments.views.DarajaClient')
+    def test_throttled_per_user(self, client_class):
+        client_class.return_value.stk_push.side_effect = DarajaError('boom')
+        for _ in range(3):
+            self.assertEqual(self.post(self.user).status_code, 502)
+        self.assertEqual(self.post(self.user).status_code, 429)
+        self.assertEqual(client_class.return_value.stk_push.call_count, 3)
+        other = User.objects.create_user("o@x.com", "o", "pw12345!!")
+        self.assertEqual(self.post(other).status_code, 403)  # separate allowance
+
+    @patch('payments.views.DarajaClient')
     def test_validation(self, client_class):
         for body in ({'amount': 0}, {'amount': '10.50'}, {'amount': 250001}, {'phone': '12345'}):
+            cache.clear()
             self.assertEqual(self.post(self.user, **body).status_code, 400, body)
         self.res.current_unit = None
         self.res.save()
+        cache.clear()
         self.assertEqual(self.post(User.objects.get(pk=self.user.pk)).status_code, 400)
         client_class.assert_not_called()
 

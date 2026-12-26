@@ -146,6 +146,10 @@ REST_FRAMEWORK = {
     ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
+    # Applied only to views that set throttle_scope. Counts live in Django's cache.
+    'DEFAULT_THROTTLE_RATES': {
+        'stk_push': os.getenv('STK_PUSH_THROTTLE_RATE', '3/min'),
+    },
 }
 
 SIMPLE_JWT = {

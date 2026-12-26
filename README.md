@@ -29,6 +29,7 @@ python manage.py runserver
 | `MPESA_CALLBACK_URL` | Public HTTPS STK callback URL without the token, e.g. `https://host/api/callbacks/stk` |
 | `MPESA_CALLBACK_TOKEN` | Long random secret that ends both callback URLs |
 | `MPESA_BASE_URL` | Defaults to the sandbox; production is `https://api.safaricom.co.ke` |
+| `STK_PUSH_THROTTLE_RATE` | STK Push limit per user, default `3/min` |
 
 The `MPESA_*` variables are optional. Without them the app runs, STK Push returns 503 and callbacks return 403.
 

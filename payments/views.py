@@ -11,6 +11,7 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from users.permissions import IsAdminOrManager, IsOwnerResident, is_manager
@@ -132,6 +133,8 @@ class PaymentViewSet(_ScopedReadOnlyViewSet):
 
 class StkPushView(APIView):
     """POST {"amount": 4500, "phone": "0712345678"}: prompt the phone to pay for the caller's unit."""
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'stk_push'
 
     def post(self, request):
         resident = getattr(request.user, 'resident_profile', None)
